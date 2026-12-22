@@ -2,18 +2,18 @@
 
 Gestão de várias empresas em um só lugar: tarefas, financeiro e permissões.
 
-Pronto até aqui: login por convite, empresas, pessoas e permissões. Tarefas e
-financeiro já aparecem como módulos de cada empresa, mas ainda sem telas.
+Pronto até aqui: login por convite, empresas, pessoas e permissões, lançamentos
+financeiros, quadro de cards e início com o resumo de tudo.
 
 ## Papéis
 
 | Papel | O que pode fazer |
 |---|---|
 | Dono | Tudo, em todas as empresas, inclusive convidar pessoas e mudar permissões |
-| Financeiro | Só o financeiro das empresas liberadas |
-| Funcionário | Só as tarefas das empresas liberadas |
+| Financeiro | Vê e atualiza só o financeiro das empresas liberadas, sem os totais do grupo |
+| Funcionário | Vê só os cards das empresas liberadas, sem alterar |
 
-O que cada papel pode fazer fica em `src/lib/permissions.ts`.
+O que cada papel pode fazer fica em `src/lib/permissions.ts` e nas regras do banco (`drizzle/`).
 
 ## Rodar no computador
 
@@ -50,4 +50,4 @@ Postgres filtra as linhas por pessoa (Row Level Security), então uma consulta
 sem filtro não mostra dados de outra empresa.
 
 - Consulte dados de empresas sempre com `asUser` (`src/db/index.ts`). Fora dele, as tabelas vêm vazias.
-- Tabela nova (cards, lançamentos) leva `company_id`, `ENABLE ROW LEVEL SECURITY`, as regras e os `GRANT`s na mesma migração. Use `drizzle/0001_isolamento.sql` como modelo. Um teste falha se o isolamento for esquecido.
+- Tabela nova com dados de empresa leva `company_id`, `ENABLE ROW LEVEL SECURITY`, as regras e os `GRANT`s na mesma migração. Use `drizzle/0003_isolamento_modulos.sql` como modelo. Um teste falha se o isolamento for esquecido.

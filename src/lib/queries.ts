@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { asUser } from "@/db";
 import { companies, companyAccess, groupMembers, invitations, user } from "@/db/schema";
+import { visibleModules, type Module } from "./permissions";
 import { requireMember, requirePermission } from "./session";
 
 /** Empresas que a pessoa pode ver. O filtro por acesso é feito pelo Postgres. */
@@ -19,6 +20,14 @@ export const getCompany = cache(async (slug: string) => {
   if (!company) notFound();
   return company;
 });
+
+/** Empresa da página de um módulo. Some se o módulo estiver desligado ou fora do papel. */
+export async function getCompanyWith(slug: string, module: Module) {
+  const { role } = await requireMember();
+  const company = await getCompany(slug);
+  if (!visibleModules(role, company.modules).includes(module)) notFound();
+  return company;
+}
 
 export async function listArchivedCompanies() {
   const { userId } = await requirePermission("companies:manage");

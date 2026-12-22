@@ -13,10 +13,6 @@ export default async function CompanySettingsPage({ params }: PageProps<"/empres
   const company = await getCompany((await params).slug);
   return (
     <>
-      <div>
-        <h1 className="title">Configurações</h1>
-        <p className="mt-1 text-muted">{company.name}</p>
-      </div>
       <ActionForm action={updateCompany.bind(null, company.id)} submitLabel="Salvar" className="card p-6">
         <CompanyFields values={company} />
       </ActionForm>

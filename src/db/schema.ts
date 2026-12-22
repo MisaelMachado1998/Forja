@@ -2,6 +2,8 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  check,
+  date,
   foreignKey,
   index,
   integer,
@@ -196,4 +198,65 @@ export const invitations = pgTable(
       .on(t.groupId, t.email)
       .where(sql`${t.acceptedAt} is null`),
   ],
+);
+
+// ---------------------------------------------------------------------------
+// Financeiro e tarefas. RLS em drizzle/0003_isolamento_modulos.sql.
+// Valores em centavos. created_by e updated_by são preenchidos pelo banco.
+// ---------------------------------------------------------------------------
+
+export const entryKind = pgEnum("entry_kind", ["income", "expense"]);
+export const taskStatus = pgEnum("task_status", ["todo", "doing", "review", "done"]);
+
+const companyId = () =>
+  uuid("company_id")
+    .notNull()
+    .references(() => companies.id, { onDelete: "cascade" });
+const personId = (name: string) => text(name).references(() => user.id, { onDelete: "set null" });
+
+/** Saldo que a empresa já tinha antes do primeiro lançamento. */
+export const financeSettings = pgTable("finance_settings", {
+  companyId: companyId().primaryKey(),
+  openingBalanceCents: bigint("opening_balance_cents", { mode: "number" }).notNull().default(0),
+});
+
+export const financeEntries = pgTable(
+  "finance_entries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: companyId(),
+    kind: entryKind("kind").notNull(),
+    description: text("description").notNull(),
+    category: text("category").notNull().default(""),
+    amountCents: bigint("amount_cents", { mode: "number" }).notNull(),
+    dueDate: date("due_date").notNull(),
+    /** Dia em que foi pago ou recebido. Vazio = em aberto. */
+    paidOn: date("paid_on"),
+    createdBy: personId("created_by"),
+    updatedBy: personId("updated_by"),
+    createdAt,
+    updatedAt,
+  },
+  (t) => [
+    index("finance_entries_company_due_idx").on(t.companyId, t.dueDate),
+    check("finance_entries_amount_positive", sql`${t.amountCents} > 0`),
+  ],
+);
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: companyId(),
+    title: text("title").notNull(),
+    description: text("description").notNull().default(""),
+    status: taskStatus("status").notNull().default("todo"),
+    assigneeId: personId("assignee_id"),
+    dueDate: date("due_date"),
+    createdBy: personId("created_by"),
+    updatedBy: personId("updated_by"),
+    createdAt,
+    updatedAt,
+  },
+  (t) => [index("tasks_company_status_idx").on(t.companyId, t.status)],
 );
