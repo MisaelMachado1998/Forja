@@ -9,15 +9,17 @@ export function ConfirmButton(props: {
   action: () => Promise<ActionState | void>;
   label: string;
   confirmLabel: string;
+  small?: boolean;
 }) {
   const [asking, setAsking] = useState(false);
   const [state, setState] = useState<ActionState>({});
   const [pending, startTransition] = useTransition();
+  const size = props.small ? "min-h-8 px-3 text-xs" : "";
 
   if (!asking) {
     return (
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" className="btn" onClick={() => setAsking(true)}>{props.label}</button>
+        <button type="button" className={`btn ${size}`} onClick={() => setAsking(true)}>{props.label}</button>
         <Feedback state={state} />
       </div>
     );
@@ -26,7 +28,7 @@ export function ConfirmButton(props: {
     <div className="flex flex-wrap items-center gap-2">
       <button
         type="button"
-        className="btn border-red-700 text-red-700"
+        className={`btn border-red-700 text-red-700 ${size}`}
         disabled={pending}
         onClick={() =>
           startTransition(async () => {
@@ -38,7 +40,7 @@ export function ConfirmButton(props: {
       >
         {pending ? "Aguarde…" : props.confirmLabel}
       </button>
-      <button type="button" className="btn" disabled={pending} onClick={() => setAsking(false)}>Voltar</button>
+      <button type="button" className={`btn ${size}`} disabled={pending} onClick={() => setAsking(false)}>Voltar</button>
     </div>
   );
 }

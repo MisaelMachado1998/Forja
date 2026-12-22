@@ -20,6 +20,15 @@ export function formatDay(day: string): string {
   return year === today().slice(0, 4) ? `${date}/${month}` : `${date}/${month}/${year}`;
 }
 
+const timeInBrazil = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", timeStyle: "short" });
+
+/** Dia e hora de algo que já aconteceu: "hoje, 09:12", "ontem, 16:40" ou "03/12, 10:05". */
+export function formatMoment(moment: Date, now = new Date()): string {
+  const day = today(moment);
+  const label = day === today(now) ? "hoje" : day === addDays(today(now), -1) ? "ontem" : formatDay(day);
+  return `${label}, ${timeInBrazil.format(moment)}`;
+}
+
 export type Due = { text: string; tone: "late" | "soon" | "normal" };
 
 export function describeDue(day: string, now = today()): Due {

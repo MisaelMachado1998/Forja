@@ -49,6 +49,12 @@ export default async function BoardPage({ params }: PageProps<"/empresas/[slug]/
                     <DueLabel day={c.dueDate} done={c.status === "done"} />
                     <span className="text-muted">{c.assignee ?? "Sem responsável"}</span>
                   </p>
+                  {(c.checklistTotal > 0 || c.comments > 0) && (
+                    <p className="flex flex-wrap gap-x-3 text-xs text-muted">
+                      {c.checklistTotal > 0 && <span>Checklist {c.checklistDone}/{c.checklistTotal}</span>}
+                      {c.comments > 0 && <span>{c.comments} {c.comments === 1 ? "comentário" : "comentários"}</span>}
+                    </p>
+                  )}
                   {canEdit && <MoveTask title={c.title} status={c.status} action={moveTask.bind(null, c.id)} />}
                 </article>
               ))}

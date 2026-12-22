@@ -201,7 +201,8 @@ export const invitations = pgTable(
 );
 
 // ---------------------------------------------------------------------------
-// Financeiro e tarefas. RLS em drizzle/0003_isolamento_modulos.sql.
+// Financeiro e tarefas. RLS em drizzle/0003_isolamento_modulos.sql e
+// 0005_isolamento_checklist_comentarios.sql.
 // Valores em centavos. created_by e updated_by são preenchidos pelo banco.
 // ---------------------------------------------------------------------------
 
@@ -258,5 +259,50 @@ export const tasks = pgTable(
     createdAt,
     updatedAt,
   },
-  (t) => [index("tasks_company_status_idx").on(t.companyId, t.status)],
+  (t) => [
+    index("tasks_company_status_idx").on(t.companyId, t.status),
+    // Alvo das chaves compostas: checklist e comentário são sempre da empresa do card.
+    unique("tasks_id_company").on(t.id, t.companyId),
+  ],
+);
+
+export const taskChecklistItems = pgTable(
+  "task_checklist_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id").notNull(),
+    taskId: uuid("task_id").notNull(),
+    label: text("label").notNull(),
+    done: boolean("done").notNull().default(false),
+    createdAt,
+  },
+  (t) => [
+    index("task_checklist_items_task_idx").on(t.taskId),
+    foreignKey({
+      columns: [t.taskId, t.companyId],
+      foreignColumns: [tasks.id, tasks.companyId],
+      name: "task_checklist_items_task_fk",
+    }).onDelete("cascade"),
+  ],
+);
+
+export const taskComments = pgTable(
+  "task_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id").notNull(),
+    taskId: uuid("task_id").notNull(),
+    /** Preenchido pelo banco, como created_by. */
+    authorId: personId("author_id"),
+    body: text("body").notNull(),
+    createdAt,
+  },
+  (t) => [
+    index("task_comments_task_idx").on(t.taskId),
+    foreignKey({
+      columns: [t.taskId, t.companyId],
+      foreignColumns: [tasks.id, tasks.companyId],
+      name: "task_comments_task_fk",
+    }).onDelete("cascade"),
+  ],
 );

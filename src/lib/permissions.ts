@@ -1,7 +1,6 @@
 // O que cada papel pode fazer. Para mudar uma permissão, mude aqui.
 //
-// As mesmas regras valem no banco (drizzle/0001_isolamento.sql e
-// 0003_isolamento_modulos.sql), então mude lá também, em uma migração nova.
+// As mesmas regras valem no banco (drizzle/*_isolamento*.sql), então mude lá também, em uma migração nova.
 import type { companyModule, memberRole } from "@/db/schema";
 
 export type Role = (typeof memberRole.enumValues)[number];
@@ -11,7 +10,7 @@ export type Permission =
   | "companies:manage" // criar, editar e arquivar empresas
   | "people:manage" // convidar, mudar papel e liberar empresas
   | "tasks:view"
-  | "tasks:edit" // criar, editar e mover cards
+  | "tasks:edit" // criar, editar e mover cards, com checklist e comentários
   | "finance:view"
   | "finance:edit" // cadastrar e editar lançamentos
   | "finance:consolidated"; // totais somando todas as empresas

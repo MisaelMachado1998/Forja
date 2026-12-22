@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { asUser, type Tx } from "@/db";
-import { companies, companyAccess, groupMembers, tasks, user } from "@/db/schema";
+import { companies, companyAccess, groupMembers, taskChecklistItems, taskComments, tasks, user } from "@/db/schema";
 import { today } from "./dates";
 import { requirePermission } from "./session";
 
@@ -56,6 +56,12 @@ export async function listBoard(companyId: string) {
         status: tasks.status,
         dueDate: tasks.dueDate,
         assignee: user.name,
+        checklistTotal: tx.$count(taskChecklistItems, eq(taskChecklistItems.taskId, tasks.id)),
+        checklistDone: tx.$count(
+          taskChecklistItems,
+          and(eq(taskChecklistItems.taskId, tasks.id), eq(taskChecklistItems.done, true)),
+        ),
+        comments: tx.$count(taskComments, eq(taskComments.taskId, tasks.id)),
       })
       .from(tasks)
       .leftJoin(user, eq(user.id, tasks.assigneeId))
@@ -75,6 +81,29 @@ export async function getTask(companyId: string, taskId: string) {
   );
   if (!row) notFound();
   return { ...row.task, assignee: row.assignee };
+}
+
+export async function getTaskActivity(taskId: string) {
+  const { userId } = await requirePermission("tasks:view");
+  return asUser(userId, async (tx) => ({
+    checklist: await tx
+      .select({ id: taskChecklistItems.id, label: taskChecklistItems.label, done: taskChecklistItems.done })
+      .from(taskChecklistItems)
+      .where(eq(taskChecklistItems.taskId, taskId))
+      .orderBy(asc(taskChecklistItems.createdAt), asc(taskChecklistItems.id)),
+    comments: await tx
+      .select({
+        id: taskComments.id,
+        body: taskComments.body,
+        createdAt: taskComments.createdAt,
+        authorId: taskComments.authorId,
+        author: user.name,
+      })
+      .from(taskComments)
+      .leftJoin(user, eq(user.id, taskComments.authorId))
+      .where(eq(taskComments.taskId, taskId))
+      .orderBy(asc(taskComments.createdAt), asc(taskComments.id)),
+  }));
 }
 
 /** Quem pode ser responsável por um card: donos e funcionários com a empresa liberada. */

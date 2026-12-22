@@ -2,7 +2,18 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { asUser, db } from "@/db";
-import { companies, companyAccess, financeEntries, financeSettings, groupMembers, groups, tasks, user } from "@/db/schema";
+import {
+  companies,
+  companyAccess,
+  financeEntries,
+  financeSettings,
+  groupMembers,
+  groups,
+  taskChecklistItems,
+  taskComments,
+  tasks,
+  user,
+} from "@/db/schema";
 import { adminUrl } from "./urls";
 
 const admin = drizzle(adminUrl);
@@ -78,6 +89,64 @@ it("o funcionário vê o card, mas não cria, move nem apaga", async () => {
   );
   expect(await asUser("m-func", (tx) => tx.update(tasks).set({ status: "done" }).returning())).toEqual([]);
   expect(await asUser("m-func", (tx) => tx.delete(tasks).returning())).toEqual([]);
+});
+
+it("checklist e comentários seguem o acesso ao card", async () => {
+  const [card] = await admin.select().from(tasks).where(eq(tasks.companyId, companyA));
+  const inside = { companyId: companyA, taskId: card!.id };
+  await asUser("m-dono", async (tx) => {
+    await tx.insert(taskChecklistItems).values({ ...inside, label: "item" });
+    await tx.insert(taskComments).values({ ...inside, body: "oi" });
+  });
+  const read = (id: string) =>
+    asUser(id, async (tx) => [
+      (await tx.select().from(taskChecklistItems)).length,
+      (await tx.select().from(taskComments)).length,
+    ]);
+  expect(await read("m-dono")).toEqual([1, 1]);
+  expect(await read("m-func")).toEqual([1, 1]);
+  expect(await read("m-fin")).toEqual([0, 0]);
+  expect(await read("m-vizinho")).toEqual([0, 0]);
+
+  for (const id of ["m-func", "m-fin", "m-vizinho"]) {
+    expect(await failure(asUser(id, (tx) => tx.insert(taskChecklistItems).values({ ...inside, label: "x" })))).toMatch(/row-level/);
+    expect(await failure(asUser(id, (tx) => tx.insert(taskComments).values({ ...inside, body: "x" })))).toMatch(/row-level/);
+    expect(await asUser(id, (tx) => tx.update(taskChecklistItems).set({ done: true }).returning())).toEqual([]);
+    expect(await asUser(id, (tx) => tx.delete(taskChecklistItems).returning())).toEqual([]);
+    expect(await asUser(id, (tx) => tx.delete(taskComments).returning())).toEqual([]);
+  }
+  // Card de uma empresa registrado como se fosse de outra.
+  expect(
+    await failure(asUser("m-dono", (tx) => tx.insert(taskComments).values({ ...inside, companyId: companyB, body: "x" }))),
+  ).toMatch(/foreign key/);
+});
+
+it("o comentário leva o nome de quem escreveu, e só essa pessoa apaga", async () => {
+  await admin.insert(user).values({ id: "m-socio", name: "m-socio", email: "m-socio@teste.com" });
+  const [company] = await admin.select().from(companies).where(eq(companies.id, companyA));
+  await admin.insert(groupMembers).values({ groupId: company!.groupId, userId: "m-socio", role: "owner" });
+  const [card] = await admin.select().from(tasks).where(eq(tasks.companyId, companyA));
+  const [comment] = await asUser("m-socio", (tx) =>
+    tx.insert(taskComments).values({ companyId: companyA, taskId: card!.id, body: "oi", authorId: "m-dono" }).returning(),
+  );
+  expect(comment!.authorId).toBe("m-socio");
+  const remove = (id: string) =>
+    asUser(id, (tx) => tx.delete(taskComments).where(eq(taskComments.id, comment!.id)).returning());
+  expect(await remove("m-dono")).toEqual([]);
+  expect(await failure(asUser("m-socio", (tx) => tx.update(taskComments).set({ body: "outro" })))).toMatch(/permission denied/);
+  expect(await remove("m-socio")).toHaveLength(1);
+});
+
+it("apagar o card apaga o checklist e os comentários", async () => {
+  await asUser("m-dono", async (tx) => {
+    const [card] = await tx.insert(tasks).values({ companyId: companyA, title: "temporário" }).returning();
+    const inside = { companyId: companyA, taskId: card!.id };
+    await tx.insert(taskChecklistItems).values({ ...inside, label: "item" });
+    await tx.insert(taskComments).values({ ...inside, body: "oi" });
+    await tx.delete(tasks).where(eq(tasks.id, card!.id));
+    expect(await tx.select().from(taskChecklistItems).where(eq(taskChecklistItems.taskId, card!.id))).toEqual([]);
+    expect(await tx.select().from(taskComments).where(eq(taskComments.taskId, card!.id))).toEqual([]);
+  });
 });
 
 it("o banco registra quem criou e quem alterou, sem aceitar outro nome", async () => {
