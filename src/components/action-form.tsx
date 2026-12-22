@@ -1,0 +1,52 @@
+"use client";
+
+import { startTransition, useActionState } from "react";
+import type { ActionState } from "@/lib/action-state";
+
+type Props = {
+  action: (state: ActionState, form: FormData) => Promise<ActionState>;
+  submitLabel: string;
+  className?: string;
+  children: React.ReactNode;
+};
+
+export function ActionForm({ action, submitLabel, className = "", children }: Props) {
+  const [state, dispatch, pending] = useActionState(action, {});
+  return (
+    <form
+      className={`flex flex-col gap-5 ${className}`}
+      // Com `action={dispatch}` o React limpa os campos até quando dá erro.
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => dispatch(data));
+      }}
+    >
+      {children}
+      <div className="flex flex-wrap items-center gap-3">
+        <button className="btn btn-primary" disabled={pending}>
+          {pending ? "Aguarde…" : submitLabel}
+        </button>
+        <Feedback state={state} />
+      </div>
+      {state.link && <CopyLink link={state.link} />}
+    </form>
+  );
+}
+
+export function Feedback({ state }: { state: ActionState }) {
+  return (
+    <p role="status" className={state.error ? "text-red-700" : "text-emerald-700"}>
+      {state.error ?? state.ok}
+    </p>
+  );
+}
+
+function CopyLink({ link }: { link: string }) {
+  return (
+    <label className="flex flex-col gap-1.5">
+      <span className="label">Copie e envie este link. Ele vale 7 dias e não aparece de novo.</span>
+      <input className="field font-mono text-xs" readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
+    </label>
+  );
+}
