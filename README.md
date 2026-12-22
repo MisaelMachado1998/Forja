@@ -5,6 +5,12 @@ Gestão de várias empresas em um só lugar: tarefas, financeiro e permissões.
 Pronto até aqui: login por convite, empresas, pessoas e permissões, lançamentos
 financeiros, quadro de cards e início com o resumo de tudo.
 
+## Demonstração
+
+`docs/index.html` é uma demonstração estática, com dados de exemplo, para o
+GitHub Pages. Ela não usa o servidor nem o banco: imita as telas do app e
+precisa ser atualizada à parte.
+
 ## Papéis
 
 | Papel | O que pode fazer |
