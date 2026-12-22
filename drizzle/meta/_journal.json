@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797949613407,
+      "tag": "0000_tabelas",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797949614084,
+      "tag": "0001_isolamento",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797950814510,
+      "tag": "0002_modulos",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797950815258,
+      "tag": "0003_isolamento_modulos",
+      "breakpoints": true
+    }
+  ]
+}
