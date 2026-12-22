@@ -2,7 +2,7 @@
 
 Gestão de várias empresas em um só lugar: tarefas, financeiro e permissões.
 
-Pronto até aqui: login por convite, empresas, pessoas e permissões, lançamentos
+Pronto até aqui: login por convite, recuperação de senha, empresas, pessoas e permissões, lançamentos
 financeiros, quadro de cards e início com o resumo de tudo.
 
 ## Demonstração
@@ -45,9 +45,23 @@ TEST_DATABASE_ADMIN_URL=postgres://postgres:postgres@localhost:5432/forja_test n
    - `DATABASE_URL`: a mesma conexão com `-pooler`, trocando o usuário por `forja_app` e a senha por uma nova, longa e aleatória.
    - `BETTER_AUTH_URL`: o endereço público do app.
 3. Rode `npm run db:migrate` e `npm run grupo:criar`.
-4. Na Vercel, importe o repositório e configure `DATABASE_URL`, `BETTER_AUTH_SECRET` e `BETTER_AUTH_URL`. Não coloque `DATABASE_ADMIN_URL` lá.
+4. Na Vercel, importe o repositório e configure `DATABASE_URL`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` e as variáveis de e-mail abaixo. Não coloque `DATABASE_ADMIN_URL` lá.
 
 Não crie o `forja_app` pelo painel do Neon: usuários criados por lá ignoram o isolamento entre empresas.
+
+## E-mails
+
+O app envia o convite e o link de recuperação de senha por SMTP, então serve
+qualquer serviço de e-mail. Preencha `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`,
+`SMTP_PASSWORD` e `EMAIL_FROM` (exemplo em `.env.example`).
+
+| Serviço | `SMTP_HOST` | `SMTP_USER` | `SMTP_PASSWORD` | Precisa de |
+|---|---|---|---|---|
+| Resend | `smtp.resend.com` | `resend` | chave de API | domínio próprio verificado |
+| Gmail | `smtp.gmail.com` | o endereço do Gmail | senha de app | verificação em duas etapas |
+
+Sem essas variáveis o app continua funcionando: o dono copia o link do convite
+e a tela de recuperação avisa que o envio está desligado.
 
 ## Como o isolamento funciona
 

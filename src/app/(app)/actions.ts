@@ -5,12 +5,14 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { asUser } from "@/db";
+import { asUser, type Tx } from "@/db";
 import { companies, companyAccess, companyModule, groupMembers, invitations, memberRole, user } from "@/db/schema";
 import type { ActionState } from "@/lib/action-state";
 import { auth } from "@/lib/auth";
 import { companyColors, slugify } from "@/lib/company";
+import { invitationEmail, isEmailConfigured, sendEmail } from "@/lib/email";
 import { newInviteToken } from "@/lib/invite-token";
+import type { Role } from "@/lib/permissions";
 import { requirePermission } from "@/lib/session";
 
 const companyInput = z.object({
@@ -94,31 +96,64 @@ export async function invitePerson(_: ActionState, form: FormData): Promise<Acti
   if (!input.success) return firstError(input.error);
   const { email, role, companyIds } = input.data;
 
-  const { token, tokenHash, expiresAt } = newInviteToken();
-  const created = await asUser(me.userId, async (tx) => {
+  const token = await asUser(me.userId, async (tx) => {
     const [member] = await tx
       .select({ id: user.id })
       .from(groupMembers)
       .innerJoin(user, eq(user.id, groupMembers.userId))
       .where(eq(user.email, email));
-    if (member) return false;
-
-    // Convidar de novo troca o link anterior.
-    await tx.delete(invitations).where(and(eq(invitations.email, email), isNull(invitations.acceptedAt)));
-    await tx.insert(invitations).values({
-      groupId: me.groupId,
-      email,
-      role,
-      companyIds: role === "owner" ? [] : companyIds,
-      tokenHash,
-      expiresAt,
-    });
-    return true;
+    if (member) return null;
+    return replaceInvitation(tx, me.groupId, { email, role, companyIds: role === "owner" ? [] : companyIds });
   });
-  if (!created) return { error: "Essa pessoa já faz parte do grupo." };
+  if (!token) return { error: "Essa pessoa já faz parte do grupo." };
 
   revalidatePath("/pessoas");
-  return { ok: `Convite criado para ${email}.`, link: `${process.env.BETTER_AUTH_URL}/convite/${token}` };
+  return deliverInvitation(me, { email, role }, token);
+}
+
+export async function resendInvitation(invitationId: string): Promise<ActionState> {
+  const me = await requirePermission("people:manage");
+  const renewed = await asUser(me.userId, async (tx) => {
+    const [invitation] = await tx
+      .select({ email: invitations.email, role: invitations.role, companyIds: invitations.companyIds })
+      .from(invitations)
+      .where(and(eq(invitations.id, invitationId), isNull(invitations.acceptedAt)));
+    if (!invitation) return null;
+    return { invitation, token: await replaceInvitation(tx, me.groupId, invitation) };
+  });
+  if (!renewed) return { error: "Este convite não está mais pendente." };
+
+  revalidatePath("/pessoas");
+  return deliverInvitation(me, renewed.invitation, renewed.token);
+}
+
+/** Cria o convite e invalida o link anterior da mesma pessoa. Devolve o token do link novo. */
+async function replaceInvitation(
+  tx: Tx,
+  groupId: string,
+  invitation: { email: string; role: Role; companyIds: string[] },
+) {
+  const { token, tokenHash, expiresAt } = newInviteToken();
+  await tx.delete(invitations).where(and(eq(invitations.email, invitation.email), isNull(invitations.acceptedAt)));
+  await tx.insert(invitations).values({ ...invitation, groupId, tokenHash, expiresAt });
+  return token;
+}
+
+/** Manda o convite por e-mail. Se não der, o convite continua valendo e o dono envia o link. */
+async function deliverInvitation(
+  me: { name: string; groupName: string },
+  { email, role }: { email: string; role: Role },
+  token: string,
+): Promise<ActionState> {
+  const link = `${process.env.BETTER_AUTH_URL}/convite/${token}`;
+  if (!isEmailConfigured()) return { ok: `Convite criado para ${email}. Copie o link abaixo e envie.`, link };
+  try {
+    await sendEmail(invitationEmail({ to: email, invitedBy: me.name, groupName: me.groupName, role, url: link }));
+  } catch (error) {
+    console.error("Falha ao enviar o convite por e-mail:", error);
+    return { error: "O convite foi criado, mas o e-mail não saiu. Copie o link abaixo e envie.", link };
+  }
+  return { ok: `Convite enviado para ${email}.`, link };
 }
 
 export async function cancelInvitation(invitationId: string) {
