@@ -47,15 +47,22 @@
     {
       "idx": 6,
       "version": "7",
-      "when": 1797995720249,
-      "tag": "0006_gelabox",
+      "when": 1797995710993,
+      "tag": "0006_funcionario_move_cards",
       "breakpoints": true
     },
     {
       "idx": 7,
       "version": "7",
-      "when": 1797995720760,
-      "tag": "0007_isolamento_gelabox",
+      "when": 1797996005487,
+      "tag": "0007_gelabox",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797996006003,
+      "tag": "0008_isolamento_gelabox",
       "breakpoints": true
     }
   ]
