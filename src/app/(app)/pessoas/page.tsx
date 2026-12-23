@@ -5,7 +5,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { roleInfo } from "@/lib/permissions";
 import { listCompanies, listPeople } from "@/lib/queries";
 import { requirePermission } from "@/lib/session";
-import { cancelInvitation, invitePerson, removeMember, updateMember } from "../actions";
+import { cancelInvitation, invitePerson, removeMember, resendInvitation, updateMember } from "../actions";
 
 export const metadata: Metadata = { title: "Pessoas e permissões" };
 
@@ -55,7 +55,7 @@ export default async function PeoplePage() {
 
       <section className="card flex flex-col gap-4 p-6">
         <h2 className="text-base font-semibold">Convidar pessoa</h2>
-        <ActionForm action={invitePerson} submitLabel="Criar convite">
+        <ActionForm action={invitePerson} submitLabel="Convidar">
           <label className="flex flex-col gap-1.5">
             <span className="label">E-mail</span>
             <input name="email" type="email" required className="field" />
@@ -69,7 +69,8 @@ export default async function PeoplePage() {
           <h2 className="text-base font-semibold">Convites pendentes</h2>
           <ul className="mt-2 divide-y divide-line">
             {pending.map((i) => (
-              <li key={i.id} className="flex flex-wrap items-center gap-3 py-3">
+              // Reenviar troca o id. A chave pelo e-mail mantém o aviso e o link na tela.
+              <li key={i.email} className="flex flex-wrap items-center gap-3 py-3">
                 <span className="min-w-0 flex-1 basis-56">
                   <span className="block break-all">{i.email}</span>
                   <span className="text-[13px] text-muted">
@@ -80,6 +81,7 @@ export default async function PeoplePage() {
                 <form action={cancelInvitation.bind(null, i.id)}>
                   <button className="btn">Cancelar convite</button>
                 </form>
+                <ActionForm action={resendInvitation.bind(null, i.id)} submitLabel="Reenviar" quiet>{null}</ActionForm>
               </li>
             ))}
           </ul>
