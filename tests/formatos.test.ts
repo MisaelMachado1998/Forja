@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { addDays, describeDue, monthOf, today } from "@/lib/dates";
+import { addDays, describeDue, formatMoment, monthOf, today } from "@/lib/dates";
 import { moneyInput, parseMoney } from "@/lib/money";
 
 it("lê valores digitados em reais", () => {
@@ -28,4 +28,11 @@ it("calcula mês e prazos", () => {
   expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
   expect(describeDue("2026-12-21", "2026-12-22").tone).toBe("late");
   expect(describeDue("2026-12-22", "2026-12-22").text).toBe("Hoje");
+});
+
+it("mostra quando o comentário foi feito, no horário do Brasil", () => {
+  const now = new Date("2026-12-22T15:00:00Z");
+  expect(formatMoment(new Date("2026-12-22T12:12:00Z"), now)).toBe("hoje, 09:12");
+  expect(formatMoment(new Date("2026-12-22T02:30:00Z"), now)).toBe("ontem, 23:30");
+  expect(formatMoment(new Date("2020-03-02T15:00:00Z"), now)).toBe("02/03/2020, 12:00");
 });

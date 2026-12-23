@@ -2,7 +2,19 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { asUser, db } from "@/db";
-import { companies, companyAccess, financeEntries, financeSettings, groupMembers, groups, tasks, user } from "@/db/schema";
+import {
+  companies,
+  companyAccess,
+  financeEntries,
+  financeSettings,
+  groupMembers,
+  groups,
+  taskChecklistItems,
+  taskComments,
+  taskMoves,
+  tasks,
+  user,
+} from "@/db/schema";
 import { adminUrl } from "./urls";
 
 const admin = drizzle(adminUrl);
@@ -72,12 +84,118 @@ it("o financeiro lança só nas empresas liberadas", async () => {
   expect(await failure(asUser("m-vizinho", (tx) => tx.insert(financeEntries).values(entry(companyA))))).toMatch(/row-level/);
 });
 
-it("o funcionário vê o card, mas não cria, move nem apaga", async () => {
+it("o funcionário move os cards das empresas liberadas, mas não cria, edita nem apaga", async () => {
   expect(await failure(asUser("m-func", (tx) => tx.insert(tasks).values({ companyId: companyA, title: "x" })))).toMatch(
     /row-level/,
   );
-  expect(await asUser("m-func", (tx) => tx.update(tasks).set({ status: "done" }).returning())).toEqual([]);
+  // Sem filtro: alcança só o card da empresa liberada.
+  const moved = await asUser("m-func", (tx) => tx.update(tasks).set({ status: "done" }).returning());
+  expect(moved.map((t) => [t.companyId, t.status, t.updatedBy])).toEqual([[companyA, "done", "m-func"]]);
+  for (const change of [{ title: "x" }, { description: "x" }, { assigneeId: "m-func" }, { dueDate: "2026-12-31" }]) {
+    expect(await failure(asUser("m-func", (tx) => tx.update(tasks).set({ status: "todo", ...change })))).toMatch(/only_move/);
+  }
+  for (const id of ["m-fin", "m-vizinho"]) {
+    expect(await asUser(id, (tx) => tx.update(tasks).set({ status: "todo" }).returning())).toEqual([]);
+  }
+  expect(await asUser("m-dono", (tx) => tx.update(tasks).set({ title: "a2" }).where(eq(tasks.companyId, companyA)).returning())).toHaveLength(1);
   expect(await asUser("m-func", (tx) => tx.delete(tasks).returning())).toEqual([]);
+});
+
+it("checklist e comentários seguem o acesso ao card", async () => {
+  const [card] = await admin.select().from(tasks).where(eq(tasks.companyId, companyA));
+  const inside = { companyId: companyA, taskId: card!.id };
+  await asUser("m-dono", async (tx) => {
+    await tx.insert(taskChecklistItems).values({ ...inside, label: "item" });
+    await tx.insert(taskComments).values({ ...inside, body: "oi" });
+  });
+  const read = (id: string) =>
+    asUser(id, async (tx) => [
+      (await tx.select().from(taskChecklistItems)).length,
+      (await tx.select().from(taskComments)).length,
+    ]);
+  expect(await read("m-dono")).toEqual([1, 1]);
+  expect(await read("m-func")).toEqual([1, 1]);
+  expect(await read("m-fin")).toEqual([0, 0]);
+  expect(await read("m-vizinho")).toEqual([0, 0]);
+
+  for (const id of ["m-func", "m-fin", "m-vizinho"]) {
+    expect(await failure(asUser(id, (tx) => tx.insert(taskChecklistItems).values({ ...inside, label: "x" })))).toMatch(/row-level/);
+    expect(await failure(asUser(id, (tx) => tx.insert(taskComments).values({ ...inside, body: "x" })))).toMatch(/row-level/);
+    expect(await asUser(id, (tx) => tx.update(taskChecklistItems).set({ done: true }).returning())).toEqual([]);
+    expect(await asUser(id, (tx) => tx.delete(taskChecklistItems).returning())).toEqual([]);
+    expect(await asUser(id, (tx) => tx.delete(taskComments).returning())).toEqual([]);
+  }
+  // Card de uma empresa registrado como se fosse de outra.
+  expect(
+    await failure(asUser("m-dono", (tx) => tx.insert(taskComments).values({ ...inside, companyId: companyB, body: "x" }))),
+  ).toMatch(/foreign key/);
+});
+
+it("o comentário leva o nome de quem escreveu, e só essa pessoa apaga", async () => {
+  await admin.insert(user).values({ id: "m-socio", name: "m-socio", email: "m-socio@teste.com" });
+  const [company] = await admin.select().from(companies).where(eq(companies.id, companyA));
+  await admin.insert(groupMembers).values({ groupId: company!.groupId, userId: "m-socio", role: "owner" });
+  const [card] = await admin.select().from(tasks).where(eq(tasks.companyId, companyA));
+  const [comment] = await asUser("m-socio", (tx) =>
+    tx.insert(taskComments).values({ companyId: companyA, taskId: card!.id, body: "oi", authorId: "m-dono" }).returning(),
+  );
+  expect(comment!.authorId).toBe("m-socio");
+  const remove = (id: string) =>
+    asUser(id, (tx) => tx.delete(taskComments).where(eq(taskComments.id, comment!.id)).returning());
+  expect(await remove("m-dono")).toEqual([]);
+  expect(await failure(asUser("m-socio", (tx) => tx.update(taskComments).set({ body: "outro" })))).toMatch(/permission denied/);
+  expect(await remove("m-socio")).toHaveLength(1);
+});
+
+it("o histórico registra quem moveu, de onde e para onde, e ninguém altera", async () => {
+  const [card] = await asUser("m-dono", (tx) =>
+    tx.insert(tasks).values({ companyId: companyA, title: "histórico" }).returning(),
+  );
+  const mine = eq(tasks.id, card!.id);
+  await asUser("m-func", (tx) => tx.update(tasks).set({ status: "doing" }).where(mine));
+  // Editar sem trocar de coluna não entra no histórico.
+  await asUser("m-dono", (tx) => tx.update(tasks).set({ title: "outro", status: "doing" }).where(mine));
+  await asUser("m-dono", (tx) => tx.update(tasks).set({ status: "done" }).where(mine));
+
+  const read = (id: string) =>
+    asUser(id, (tx) => tx.select().from(taskMoves).where(eq(taskMoves.taskId, card!.id)).orderBy(taskMoves.createdAt));
+  const expected = [["m-func", "todo", "doing"], ["m-dono", "doing", "done"]];
+  for (const id of ["m-dono", "m-func"]) {
+    expect((await read(id)).map((m) => [m.movedBy, m.fromStatus, m.toStatus])).toEqual(expected);
+  }
+  expect(await read("m-fin")).toEqual([]);
+  expect(await read("m-vizinho")).toEqual([]);
+
+  const fake = { companyId: companyA, taskId: card!.id, fromStatus: "todo", toStatus: "done" } as const;
+  expect(await failure(asUser("m-dono", (tx) => tx.insert(taskMoves).values(fake)))).toMatch(/permission denied/);
+  expect(await failure(asUser("m-dono", (tx) => tx.update(taskMoves).set({ toStatus: "todo" })))).toMatch(/permission denied/);
+  expect(await failure(asUser("m-dono", (tx) => tx.delete(taskMoves)))).toMatch(/permission denied/);
+
+  await asUser("m-dono", (tx) => tx.delete(tasks).where(mine));
+  expect(await admin.select().from(taskMoves).where(eq(taskMoves.taskId, card!.id))).toEqual([]);
+});
+
+it("apagar o card apaga o checklist e os comentários", async () => {
+  await asUser("m-dono", async (tx) => {
+    const [card] = await tx.insert(tasks).values({ companyId: companyA, title: "temporário" }).returning();
+    const inside = { companyId: companyA, taskId: card!.id };
+    await tx.insert(taskChecklistItems).values({ ...inside, label: "item" });
+    await tx.insert(taskComments).values({ ...inside, body: "oi" });
+    await tx.delete(tasks).where(eq(tasks.id, card!.id));
+    expect(await tx.select().from(taskChecklistItems).where(eq(taskChecklistItems.taskId, card!.id))).toEqual([]);
+    expect(await tx.select().from(taskComments).where(eq(taskComments.taskId, card!.id))).toEqual([]);
+  });
+});
+
+it("apagar uma conta deixa os cards dela sem responsável", async () => {
+  await admin.insert(user).values({ id: "m-sai", name: "m-sai", email: "m-sai@teste.com" });
+  const [card] = await asUser("m-dono", (tx) =>
+    tx.insert(tasks).values({ companyId: companyA, title: "de quem sai", assigneeId: "m-sai" }).returning(),
+  );
+  await admin.delete(user).where(eq(user.id, "m-sai"));
+  const [after] = await admin.select().from(tasks).where(eq(tasks.id, card!.id));
+  expect(after!.assigneeId).toBeNull();
+  await admin.delete(tasks).where(eq(tasks.id, card!.id));
 });
 
 it("o banco registra quem criou e quem alterou, sem aceitar outro nome", async () => {

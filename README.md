@@ -3,7 +3,8 @@
 Gestão de várias empresas em um só lugar: tarefas, financeiro e permissões.
 
 Pronto até aqui: login por convite, empresas, pessoas e permissões, lançamentos
-financeiros, quadro de cards e início com o resumo de tudo.
+financeiros, quadro de cards com checklist, comentários e
+histórico de movimentações, e início com o resumo de tudo.
 
 ## Demonstração
 
@@ -17,7 +18,7 @@ precisa ser atualizada à parte.
 |---|---|
 | Dono | Tudo, em todas as empresas, inclusive convidar pessoas e mudar permissões |
 | Financeiro | Vê e atualiza só o financeiro das empresas liberadas, sem os totais do grupo |
-| Funcionário | Vê só os cards das empresas liberadas, sem alterar |
+| Funcionário | Vê só os cards das empresas liberadas, com checklist e comentários, e move os cards entre as colunas |
 
 O que cada papel pode fazer fica em `src/lib/permissions.ts` e nas regras do banco (`drizzle/`).
 

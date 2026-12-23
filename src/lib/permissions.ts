@@ -1,7 +1,6 @@
 // O que cada papel pode fazer. Para mudar uma permissão, mude aqui.
 //
-// As mesmas regras valem no banco (drizzle/0001_isolamento.sql e
-// 0003_isolamento_modulos.sql), então mude lá também, em uma migração nova.
+// As mesmas regras valem no banco (pasta drizzle/), então mude lá também, em uma migração nova.
 import type { companyModule, memberRole } from "@/db/schema";
 
 export type Role = (typeof memberRole.enumValues)[number];
@@ -11,7 +10,8 @@ export type Permission =
   | "companies:manage" // criar, editar e arquivar empresas
   | "people:manage" // convidar, mudar papel e liberar empresas
   | "tasks:view"
-  | "tasks:edit" // criar, editar e mover cards
+  | "tasks:move" // mudar o card de coluna
+  | "tasks:edit" // criar, editar e excluir cards, com checklist e comentários
   | "finance:view"
   | "finance:edit" // cadastrar e editar lançamentos
   | "finance:consolidated"; // totais somando todas as empresas
@@ -21,13 +21,14 @@ const permissions: Record<Role, readonly Permission[]> = {
     "companies:manage",
     "people:manage",
     "tasks:view",
+    "tasks:move",
     "tasks:edit",
     "finance:view",
     "finance:edit",
     "finance:consolidated",
   ],
   finance: ["finance:view", "finance:edit"],
-  employee: ["tasks:view"],
+  employee: ["tasks:view", "tasks:move"],
 };
 
 export const can = (role: Role, permission: Permission) => permissions[role].includes(permission);
@@ -35,7 +36,7 @@ export const can = (role: Role, permission: Permission) => permissions[role].inc
 export const roleInfo: Record<Role, { label: string; description: string }> = {
   owner: { label: "Dono", description: "Acesso total a todas as empresas, inclusive pessoas e permissões." },
   finance: { label: "Financeiro", description: "Vê e atualiza só o financeiro das empresas liberadas." },
-  employee: { label: "Funcionário", description: "Vê só as tarefas das empresas liberadas, sem alterar." },
+  employee: { label: "Funcionário", description: "Vê só as tarefas das empresas liberadas e move os cards entre as colunas." },
 };
 
 export const moduleInfo: Record<Module, { label: string; description: string; permission: Permission; path: string }> = {
