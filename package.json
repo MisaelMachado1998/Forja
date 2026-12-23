@@ -15,6 +15,7 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
+    "gelabox:ligar": "tsx --env-file-if-exists=.env.local scripts/gelabox-ligar.ts",
     "grupo:criar": "tsx --env-file-if-exists=.env.local scripts/criar-grupo.ts"
   },
   "dependencies": {

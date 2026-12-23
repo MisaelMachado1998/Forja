@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, desc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, notInArray, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { asUser } from "@/db";
 import { companies, financeEntries, financeSettings, user } from "@/db/schema";
 import { addDays, monthOf, today } from "./dates";
+import { loadFeeds } from "./gelabox";
 import { requirePermission } from "./session";
 
 export type FinanceSummary = {
@@ -18,6 +19,7 @@ export type FinanceSummary = {
 
 /**
  * Números do financeiro por empresa. O Postgres só devolve as empresas liberadas.
+ * Empresa ligada à Gelabox usa só os dados de lá, e fica de fora até o primeiro chegar.
  * - balance: saldo inicial + recebido - pago
  * - monthIn/monthOut: tudo que vence no mês, pago ou não
  * - toPay/toReceive: em aberto, vencido ou vencendo em 7 dias
@@ -34,6 +36,7 @@ export async function financeByCompany(): Promise<Map<string, FinanceSummary>> {
   const inMonth = sql`${e.dueDate} >= ${month.start} and ${e.dueDate} < ${month.end}`;
   const openSoon = sql`${e.paidOn} is null and ${e.dueDate} <= ${soon}`;
 
+  const feeds = await loadFeeds(userId);
   return asUser(userId, async (tx) => {
     const totals = await tx
       .select({
@@ -60,6 +63,10 @@ export async function financeByCompany(): Promise<Map<string, FinanceSummary>> {
       const current = result.get(s.companyId) ?? empty;
       result.set(s.companyId, { ...current, balance: current.balance + s.openingBalanceCents });
     }
+    for (const { companyId, snapshot } of feeds.values()) {
+      if (snapshot) result.set(companyId, snapshot);
+      else result.delete(companyId);
+    }
     return result;
   });
 }
@@ -67,14 +74,18 @@ export async function financeByCompany(): Promise<Map<string, FinanceSummary>> {
 /** Contas a pagar vencidas ou vencendo em 7 dias, de todas as empresas liberadas. */
 export async function billsDueSoon(limit: number) {
   const { userId } = await requirePermission("finance:view");
-  return asUser(userId, (tx) =>
-    tx
+  const feeds = await loadFeeds(userId);
+  const fed = [...feeds.keys()];
+  const soon = addDays(today(), 7);
+  return asUser(userId, async (tx) => {
+    const company = { name: companies.name, slug: companies.slug, color: companies.color };
+    const typed = await tx
       .select({
         id: financeEntries.id,
         description: financeEntries.description,
         amountCents: financeEntries.amountCents,
         dueDate: financeEntries.dueDate,
-        company: { name: companies.name, slug: companies.slug, color: companies.color },
+        company,
       })
       .from(financeEntries)
       .innerJoin(companies, eq(companies.id, financeEntries.companyId))
@@ -82,12 +93,28 @@ export async function billsDueSoon(limit: number) {
         and(
           eq(financeEntries.kind, "expense"),
           isNull(financeEntries.paidOn),
-          lte(financeEntries.dueDate, addDays(today(), 7)),
+          lte(financeEntries.dueDate, soon),
+          notInArray(financeEntries.companyId, fed),
         ),
       )
       .orderBy(asc(financeEntries.dueDate), asc(financeEntries.description))
-      .limit(limit),
-  );
+      .limit(limit);
+    if (!fed.length) return typed;
+
+    const fedCompanies = await tx.select({ id: companies.id, company }).from(companies).where(inArray(companies.id, fed));
+    const received = fedCompanies.flatMap(({ id, company }) =>
+      (feeds.get(id)?.snapshot?.bills ?? [])
+        .filter((b) => b.dueDate <= soon)
+        .map(({ description, amountCents, dueDate }) => ({ id: null, description, amountCents, dueDate, company })),
+    );
+    return [...typed, ...received].sort((a, b) => a.dueDate.localeCompare(b.dueDate)).slice(0, limit);
+  });
+}
+
+/** Dados da Gelabox por empresa ligada a ela. */
+export async function gelaboxByCompany() {
+  const { userId } = await requirePermission("finance:view");
+  return loadFeeds(userId);
 }
 
 export const PAID_LIMIT = 100;

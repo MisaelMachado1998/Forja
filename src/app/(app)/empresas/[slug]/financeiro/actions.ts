@@ -8,6 +8,7 @@ import { asUser } from "@/db";
 import { entryKind, financeEntries, financeSettings } from "@/db/schema";
 import type { ActionState } from "@/lib/action-state";
 import { today } from "@/lib/dates";
+import { gelaboxByCompany } from "@/lib/finance";
 import { parseMoney } from "@/lib/money";
 import { getCompanyWith } from "@/lib/queries";
 import { requirePermission } from "@/lib/session";
@@ -35,11 +36,14 @@ const readEntry = (form: FormData) =>
     dueDate: form.get("dueDate"),
   });
 
+const FED: ActionState = { error: "O financeiro desta empresa vem da Gelabox. Lance por lá." };
+
 const refresh = () => revalidatePath("/", "layout");
 
 export async function createEntry(slug: string, _: ActionState, form: FormData): Promise<ActionState> {
   const me = await requirePermission("finance:edit");
   const company = await getCompanyWith(slug, "finance");
+  if ((await gelaboxByCompany()).has(company.id)) return FED;
   const input = readEntry(form);
   if (!input.success) return { error: input.error.issues[0]!.message };
 
@@ -92,6 +96,7 @@ export async function deleteEntry(slug: string, entryId: string) {
 export async function setOpeningBalance(slug: string, _: ActionState, form: FormData): Promise<ActionState> {
   const me = await requirePermission("finance:edit");
   const company = await getCompanyWith(slug, "finance");
+  if ((await gelaboxByCompany()).has(company.id)) return FED;
   const input = money.safeParse(form.get("openingBalance"));
   if (!input.success) return { error: input.error.issues[0]!.message };
 
