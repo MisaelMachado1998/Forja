@@ -202,7 +202,7 @@ export const invitations = pgTable(
 
 // ---------------------------------------------------------------------------
 // Financeiro e tarefas. RLS em drizzle/0003_isolamento_modulos.sql e
-// 0005_isolamento_checklist_comentarios.sql.
+// 0005_isolamento_checklist_comentarios.sql e 0008_isolamento_historico.sql.
 // Valores em centavos. created_by e updated_by são preenchidos pelo banco.
 // ---------------------------------------------------------------------------
 
@@ -303,6 +303,28 @@ export const taskComments = pgTable(
       columns: [t.taskId, t.companyId],
       foreignColumns: [tasks.id, tasks.companyId],
       name: "task_comments_task_fk",
+    }).onDelete("cascade"),
+  ],
+);
+
+/** Histórico do quadro. Só o banco grava, por um gatilho em tasks. */
+export const taskMoves = pgTable(
+  "task_moves",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    companyId: uuid("company_id").notNull(),
+    taskId: uuid("task_id").notNull(),
+    movedBy: personId("moved_by"),
+    fromStatus: taskStatus("from_status").notNull(),
+    toStatus: taskStatus("to_status").notNull(),
+    createdAt,
+  },
+  (t) => [
+    index("task_moves_task_idx").on(t.taskId),
+    foreignKey({
+      columns: [t.taskId, t.companyId],
+      foreignColumns: [tasks.id, tasks.companyId],
+      name: "task_moves_task_fk",
     }).onDelete("cascade"),
   ],
 );

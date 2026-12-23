@@ -32,7 +32,7 @@ export default async function TaskPage({ params }: PageProps<"/empresas/[slug]/t
   if (!z.uuid().safeParse(id).success) notFound();
   const company = await getCompanyWith(slug, "tasks");
   const task = await getTask(company.id, id);
-  const { checklist, comments } = await getTaskActivity(task.id);
+  const { checklist, comments, moves } = await getTaskActivity(task.id);
   const canEdit = can(me.role, "tasks:edit");
   const doneCount = checklist.filter((item) => item.done).length;
 
@@ -150,6 +150,23 @@ export default async function TaskPage({ params }: PageProps<"/empresas/[slug]/t
               className="field py-2"
             />
           </ActionForm>
+        )}
+      </section>
+
+      <section aria-labelledby="historico" className="card flex flex-col gap-3 p-6">
+        <h2 id="historico" className="text-base font-semibold">Histórico de movimentações</h2>
+        {moves.length === 0 && <p className="text-muted">Este card ainda não mudou de coluna.</p>}
+        {moves.length > 0 && (
+          <ul className="flex flex-col gap-2">
+            {moves.map((move) => (
+              <li key={move.id} className="break-words">
+                <span className="font-semibold">{move.person ?? "Pessoa removida"}</span> moveu de{" "}
+                <span className="font-medium">{statusLabel(move.from)}</span> para{" "}
+                <span className="font-medium">{statusLabel(move.to)}</span>
+                <span className="text-muted"> · {formatMoment(move.createdAt)}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
     </>

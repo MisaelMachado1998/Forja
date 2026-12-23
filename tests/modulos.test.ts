@@ -11,6 +11,7 @@ import {
   groups,
   taskChecklistItems,
   taskComments,
+  taskMoves,
   tasks,
   user,
 } from "@/db/schema";
@@ -144,6 +145,34 @@ it("o comentário leva o nome de quem escreveu, e só essa pessoa apaga", async 
   expect(await remove("m-dono")).toEqual([]);
   expect(await failure(asUser("m-socio", (tx) => tx.update(taskComments).set({ body: "outro" })))).toMatch(/permission denied/);
   expect(await remove("m-socio")).toHaveLength(1);
+});
+
+it("o histórico registra quem moveu, de onde e para onde, e ninguém altera", async () => {
+  const [card] = await asUser("m-dono", (tx) =>
+    tx.insert(tasks).values({ companyId: companyA, title: "histórico" }).returning(),
+  );
+  const mine = eq(tasks.id, card!.id);
+  await asUser("m-func", (tx) => tx.update(tasks).set({ status: "doing" }).where(mine));
+  // Editar sem trocar de coluna não entra no histórico.
+  await asUser("m-dono", (tx) => tx.update(tasks).set({ title: "outro", status: "doing" }).where(mine));
+  await asUser("m-dono", (tx) => tx.update(tasks).set({ status: "done" }).where(mine));
+
+  const read = (id: string) =>
+    asUser(id, (tx) => tx.select().from(taskMoves).where(eq(taskMoves.taskId, card!.id)).orderBy(taskMoves.createdAt));
+  const expected = [["m-func", "todo", "doing"], ["m-dono", "doing", "done"]];
+  for (const id of ["m-dono", "m-func"]) {
+    expect((await read(id)).map((m) => [m.movedBy, m.fromStatus, m.toStatus])).toEqual(expected);
+  }
+  expect(await read("m-fin")).toEqual([]);
+  expect(await read("m-vizinho")).toEqual([]);
+
+  const fake = { companyId: companyA, taskId: card!.id, fromStatus: "todo", toStatus: "done" } as const;
+  expect(await failure(asUser("m-dono", (tx) => tx.insert(taskMoves).values(fake)))).toMatch(/permission denied/);
+  expect(await failure(asUser("m-dono", (tx) => tx.update(taskMoves).set({ toStatus: "todo" })))).toMatch(/permission denied/);
+  expect(await failure(asUser("m-dono", (tx) => tx.delete(taskMoves)))).toMatch(/permission denied/);
+
+  await asUser("m-dono", (tx) => tx.delete(tasks).where(mine));
+  expect(await admin.select().from(taskMoves).where(eq(taskMoves.taskId, card!.id))).toEqual([]);
 });
 
 it("apagar o card apaga o checklist e os comentários", async () => {

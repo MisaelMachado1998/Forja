@@ -50,6 +50,20 @@
       "when": 1797995710993,
       "tag": "0006_funcionario_move_cards",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798037791575,
+      "tag": "0007_historico",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798037792170,
+      "tag": "0008_isolamento_historico",
+      "breakpoints": true
     }
   ]
 }

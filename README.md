@@ -3,7 +3,8 @@
 Gestão de várias empresas em um só lugar: tarefas, financeiro e permissões.
 
 Pronto até aqui: login por convite, empresas, pessoas e permissões, lançamentos
-financeiros, quadro de cards com checklist e comentários, e início com o resumo de tudo.
+financeiros, quadro de cards com checklist, comentários e
+histórico de movimentações, e início com o resumo de tudo.
 
 ## Demonstração
 
