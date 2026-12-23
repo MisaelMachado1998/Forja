@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
-          // O link de convite leva o token na URL; não pode vazar no Referer.
+          // Os links de convite e de nova senha levam o token na URL; não podem vazar no Referer.
           { key: "Referrer-Policy", value: "same-origin" },
         ],
       },
