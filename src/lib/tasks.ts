@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, eq, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, or, sql } from "drizzle-orm";
 import { notFound } from "next/navigation";
 import { asUser, type Tx } from "@/db";
-import { companies, companyAccess, groupMembers, taskChecklistItems, taskComments, tasks, user } from "@/db/schema";
+import { companies, companyAccess, groupMembers, taskChecklistItems, taskComments, taskMoves, tasks, user } from "@/db/schema";
 import { today } from "./dates";
 import { requirePermission } from "./session";
 
@@ -103,6 +103,18 @@ export async function getTaskActivity(taskId: string) {
       .leftJoin(user, eq(user.id, taskComments.authorId))
       .where(eq(taskComments.taskId, taskId))
       .orderBy(asc(taskComments.createdAt), asc(taskComments.id)),
+    moves: await tx
+      .select({
+        id: taskMoves.id,
+        from: taskMoves.fromStatus,
+        to: taskMoves.toStatus,
+        createdAt: taskMoves.createdAt,
+        person: user.name,
+      })
+      .from(taskMoves)
+      .leftJoin(user, eq(user.id, taskMoves.movedBy))
+      .where(eq(taskMoves.taskId, taskId))
+      .orderBy(desc(taskMoves.createdAt), desc(taskMoves.id)),
   }));
 }
 

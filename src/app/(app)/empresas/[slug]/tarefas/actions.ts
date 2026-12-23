@@ -9,6 +9,7 @@ import { taskChecklistItems, taskComments, taskStatus, tasks } from "@/db/schema
 import type { ActionState } from "@/lib/action-state";
 import { getCompanyWith } from "@/lib/queries";
 import { requirePermission } from "@/lib/session";
+import type { TaskStatus } from "@/lib/task-status";
 import { assignablePeople } from "@/lib/tasks";
 
 const emptyToNull = (value: unknown) => (value === "" ? null : value);
@@ -58,9 +59,9 @@ export async function saveTask(
   return { ok: taskId ? "Alterações salvas." : "Card criado." };
 }
 
-export async function moveTask(taskId: string, form: FormData) {
+export async function moveTask(taskId: string, target: TaskStatus) {
   const me = await requirePermission("tasks:move");
-  const status = z.enum(taskStatus.enumValues).parse(form.get("status"));
+  const status = z.enum(taskStatus.enumValues).parse(target);
   await asUser(me.userId, (tx) => tx.update(tasks).set({ status }).where(eq(tasks.id, taskId)));
   refresh();
 }

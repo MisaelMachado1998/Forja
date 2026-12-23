@@ -54,15 +54,29 @@
     {
       "idx": 7,
       "version": "7",
-      "when": 1797996005487,
-      "tag": "0007_gelabox",
+      "when": 1798037791575,
+      "tag": "0007_historico",
       "breakpoints": true
     },
     {
       "idx": 8,
       "version": "7",
-      "when": 1797996006003,
-      "tag": "0008_isolamento_gelabox",
+      "when": 1798037792170,
+      "tag": "0008_isolamento_historico",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798037863220,
+      "tag": "0009_gelabox",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798037863929,
+      "tag": "0010_isolamento_gelabox",
       "breakpoints": true
     }
   ]
