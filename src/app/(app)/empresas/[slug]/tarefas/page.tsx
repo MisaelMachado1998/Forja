@@ -55,7 +55,7 @@ export default async function BoardPage({ params }: PageProps<"/empresas/[slug]/
                       {c.comments > 0 && <span>{c.comments} {c.comments === 1 ? "comentário" : "comentários"}</span>}
                     </p>
                   )}
-                  {canEdit && <MoveTask title={c.title} status={c.status} action={moveTask.bind(null, c.id)} />}
+                  {can(me.role, "tasks:move") && <MoveTask title={c.title} status={c.status} action={moveTask.bind(null, c.id)} />}
                 </article>
               ))}
               {items.length === 0 && <p className="p-3 text-center text-[13px] text-muted">Nenhum card aqui</p>}

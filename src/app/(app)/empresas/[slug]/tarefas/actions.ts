@@ -59,7 +59,7 @@ export async function saveTask(
 }
 
 export async function moveTask(taskId: string, form: FormData) {
-  const me = await requirePermission("tasks:edit");
+  const me = await requirePermission("tasks:move");
   const status = z.enum(taskStatus.enumValues).parse(form.get("status"));
   await asUser(me.userId, (tx) => tx.update(tasks).set({ status }).where(eq(tasks.id, taskId)));
   refresh();

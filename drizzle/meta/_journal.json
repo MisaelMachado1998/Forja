@@ -43,6 +43,13 @@
       "when": 1797977202769,
       "tag": "0005_isolamento_checklist_comentarios",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797995710993,
+      "tag": "0006_funcionario_move_cards",
+      "breakpoints": true
     }
   ]
 }

@@ -83,11 +83,20 @@ it("o financeiro lança só nas empresas liberadas", async () => {
   expect(await failure(asUser("m-vizinho", (tx) => tx.insert(financeEntries).values(entry(companyA))))).toMatch(/row-level/);
 });
 
-it("o funcionário vê o card, mas não cria, move nem apaga", async () => {
+it("o funcionário move os cards das empresas liberadas, mas não cria, edita nem apaga", async () => {
   expect(await failure(asUser("m-func", (tx) => tx.insert(tasks).values({ companyId: companyA, title: "x" })))).toMatch(
     /row-level/,
   );
-  expect(await asUser("m-func", (tx) => tx.update(tasks).set({ status: "done" }).returning())).toEqual([]);
+  // Sem filtro: alcança só o card da empresa liberada.
+  const moved = await asUser("m-func", (tx) => tx.update(tasks).set({ status: "done" }).returning());
+  expect(moved.map((t) => [t.companyId, t.status, t.updatedBy])).toEqual([[companyA, "done", "m-func"]]);
+  for (const change of [{ title: "x" }, { description: "x" }, { assigneeId: "m-func" }, { dueDate: "2026-12-31" }]) {
+    expect(await failure(asUser("m-func", (tx) => tx.update(tasks).set({ status: "todo", ...change })))).toMatch(/only_move/);
+  }
+  for (const id of ["m-fin", "m-vizinho"]) {
+    expect(await asUser(id, (tx) => tx.update(tasks).set({ status: "todo" }).returning())).toEqual([]);
+  }
+  expect(await asUser("m-dono", (tx) => tx.update(tasks).set({ title: "a2" }).where(eq(tasks.companyId, companyA)).returning())).toHaveLength(1);
   expect(await asUser("m-func", (tx) => tx.delete(tasks).returning())).toEqual([]);
 });
 
@@ -147,6 +156,17 @@ it("apagar o card apaga o checklist e os comentários", async () => {
     expect(await tx.select().from(taskChecklistItems).where(eq(taskChecklistItems.taskId, card!.id))).toEqual([]);
     expect(await tx.select().from(taskComments).where(eq(taskComments.taskId, card!.id))).toEqual([]);
   });
+});
+
+it("apagar uma conta deixa os cards dela sem responsável", async () => {
+  await admin.insert(user).values({ id: "m-sai", name: "m-sai", email: "m-sai@teste.com" });
+  const [card] = await asUser("m-dono", (tx) =>
+    tx.insert(tasks).values({ companyId: companyA, title: "de quem sai", assigneeId: "m-sai" }).returning(),
+  );
+  await admin.delete(user).where(eq(user.id, "m-sai"));
+  const [after] = await admin.select().from(tasks).where(eq(tasks.id, card!.id));
+  expect(after!.assigneeId).toBeNull();
+  await admin.delete(tasks).where(eq(tasks.id, card!.id));
 });
 
 it("o banco registra quem criou e quem alterou, sem aceitar outro nome", async () => {
