@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { GelaboxSnapshot } from "@/lib/gelabox-snapshot";
 import {
   bigint,
   boolean,
@@ -7,6 +8,7 @@ import {
   foreignKey,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -219,6 +221,19 @@ const personId = (name: string) => text(name).references(() => user.id, { onDele
 export const financeSettings = pgTable("finance_settings", {
   companyId: companyId().primaryKey(),
   openingBalanceCents: bigint("opening_balance_cents", { mode: "number" }).notNull().default(0),
+});
+
+/**
+ * Empresa cujo financeiro vem da Gelabox em vez dos lançamentos. A linha é
+ * criada por `npm run gelabox:ligar`; o app só guarda nela o que buscou.
+ */
+export const gelaboxFeeds = pgTable("gelabox_feeds", {
+  companyId: companyId().primaryKey(),
+  /** Vazio até a primeira busca dar certo. */
+  snapshot: jsonb("snapshot").$type<GelaboxSnapshot>(),
+  syncedAt: timestamp("synced_at", { withTimezone: true }),
+  attemptedAt: timestamp("attempted_at", { withTimezone: true }),
+  failed: boolean("failed").notNull().default(false),
 });
 
 export const financeEntries = pgTable(

@@ -50,6 +50,16 @@ TEST_DATABASE_ADMIN_URL=postgres://postgres:postgres@localhost:5432/forja_test n
 
 Não crie o `forja_app` pelo painel do Neon: usuários criados por lá ignoram o isolamento entre empresas.
 
+## Financeiro da Gelabox
+
+O financeiro da Gelabox vem da API dela, só para leitura. Quando alguém abre o
+Forja e a última busca tem mais de 10 minutos, o app busca de novo e mostra a
+hora da atualização. Se a Gelabox não responder, valem os últimos dados recebidos.
+
+1. Gere uma chave com `openssl rand -hex 32`. Ela vai em `GELABOX_KEY` aqui e em `FORJA_KEY` na vendas-api.
+2. Configure também `GELABOX_URL` (exemplo em `.env.example`).
+3. Com a empresa já cadastrada, rode `npm run gelabox:ligar -- gelabox`. O argumento é o final do endereço dela (`/empresas/gelabox`).
+
 ## Como o isolamento funciona
 
 O servidor confere o papel da pessoa em toda página e ação. Além disso, o

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { CompanyAvatar } from "@/components/company-avatar";
 import { DueLabel } from "@/components/due-label";
+import { FeedStatus } from "@/components/feed-status";
 import { Stat } from "@/components/stat";
-import { billsDueSoon, financeByCompany } from "@/lib/finance";
+import { billsDueSoon, financeByCompany, gelaboxByCompany } from "@/lib/finance";
 import { formatMoney } from "@/lib/money";
 import { can, visibleModules } from "@/lib/permissions";
 import { listArchivedCompanies, listCompanies } from "@/lib/queries";
@@ -22,8 +23,9 @@ export default async function HomePage() {
   const showFinance = uses("finance");
   const showTasks = uses("tasks");
 
-  const [finance, bills, taskCounts, cards, archived] = await Promise.all([
+  const [finance, feeds, bills, taskCounts, cards, archived] = await Promise.all([
     showFinance ? financeByCompany() : null,
+    showFinance ? gelaboxByCompany() : null,
     showFinance ? billsDueSoon(LIST_SIZE) : [],
     showTasks ? tasksByCompany() : null,
     showTasks ? openTasks(LIST_SIZE) : [],
@@ -32,6 +34,7 @@ export default async function HomePage() {
 
   const sum = <T,>(rows: Map<string, T> | null, pick: (row: T) => number) =>
     [...(rows?.values() ?? [])].reduce((total, row) => total + pick(row), 0);
+  const waiting = companies.filter((c) => feeds?.has(c.id) && !finance?.has(c.id)).map((c) => c.name);
   const billCount = sum(finance, (f) => f.toPayCount);
   const lateBills = sum(finance, (f) => f.latePayCount);
   const openCount = sum(taskCounts, (t) => t.open);
@@ -59,7 +62,11 @@ export default async function HomePage() {
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {showFinance && (
             <>
-              <Stat label="Saldo de todas as empresas" value={formatMoney(sum(finance, (f) => f.balance))} />
+              <Stat
+                label="Saldo de todas as empresas"
+                value={formatMoney(sum(finance, (f) => f.balance))}
+                note={waiting.length ? `Ainda sem os dados de ${waiting.join(", ")}` : undefined}
+              />
               <Stat
                 label="A pagar em 7 dias"
                 value={formatMoney(sum(finance, (f) => f.toPay))}
@@ -87,6 +94,7 @@ export default async function HomePage() {
             {companies.map((c) => {
               const modules = visibleModules(me.role, c.modules);
               const f = finance?.get(c.id);
+              const feed = feeds?.get(c.id);
               const t = taskCounts?.get(c.id);
               const result = (f?.monthIn ?? 0) - (f?.monthOut ?? 0);
               return (
@@ -102,12 +110,17 @@ export default async function HomePage() {
                     <span className="flex flex-col gap-2 border-t border-line pt-3">
                       {modules.includes("finance") && (
                         <>
-                          <Row label="Saldo em conta" value={formatMoney(f?.balance ?? 0)} />
-                          <Row
-                            label="Resultado do mês"
-                            value={formatMoney(result)}
-                            color={result < 0 ? "text-red-700" : "text-emerald-700"}
-                          />
+                          {(f || !feed) && (
+                            <>
+                              <Row label="Saldo em conta" value={formatMoney(f?.balance ?? 0)} />
+                              <Row
+                                label="Resultado do mês"
+                                value={formatMoney(result)}
+                                color={result < 0 ? "text-red-700" : "text-emerald-700"}
+                              />
+                            </>
+                          )}
+                          {feed && <FeedStatus feed={feed} />}
                         </>
                       )}
                       {modules.includes("tasks") && (
@@ -132,9 +145,9 @@ export default async function HomePage() {
             <h2 className="text-base font-semibold">Contas a pagar em 7 dias</h2>
             {bills.length === 0 && <p className="py-3 text-muted">Nenhuma conta vencida ou vencendo.</p>}
             <ul className="mt-1 divide-y divide-line">
-              {bills.map((b) => (
-                <li key={b.id}>
-                  <Link href={`/empresas/${b.company.slug}/financeiro/${b.id}`} className="flex items-center gap-3 py-2.5 hover:underline">
+              {bills.map((b, i) => (
+                <li key={b.id ?? i}>
+                  <Link href={`/empresas/${b.company.slug}/financeiro${b.id ? `/${b.id}` : ""}`} className="flex items-center gap-3 py-2.5 hover:underline">
                     <Dot color={b.company.color} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-medium">{b.description}</span>
